@@ -1,7 +1,9 @@
 class Calculator {
-    constructor(previousOperandEl, currentOperandEl) {
+    constructor(previousOperandEl, currentOperandEl, historyListEl) {
         this.previousOperandEl = previousOperandEl;
         this.currentOperandEl = currentOperandEl;
+        this.historyListEl = historyListEl;
+        this.history = [];
         this.clear();
     }
 
@@ -62,9 +64,96 @@ class Calculator {
             case '%': result = prev % curr; break;
             default: return;
         }
-        this.currentOperand = result.toString();
+        const expression = `${this.previousOperand} ${this.operation} ${this.currentOperand}`;
+        this.currentOperand = this.trimResult(result);
         this.operation = undefined;
         this.previousOperand = '';
+        this.addToHistory(expression, this.currentOperand);
+    }
+
+    applyUnary(op) {
+        if (op === 'pi') {
+            const before = this.currentOperand;
+            this.currentOperand = this.trimResult(Math.PI);
+            this.addToHistory('π', this.currentOperand);
+            return;
+        }
+        const curr = parseFloat(this.currentOperand);
+        if (isNaN(curr)) return;
+        let result;
+        let label;
+        switch (op) {
+            case 'sqrt':
+                if (curr < 0) {
+                    result = 'Error';
+                } else {
+                    result = Math.sqrt(curr);
+                }
+                label = `√(${this.currentOperand})`;
+                break;
+            case 'square':
+                result = curr * curr;
+                label = `(${this.currentOperand})²`;
+                break;
+            case 'inverse':
+                if (curr === 0) {
+                    result = 'Error';
+                } else {
+                    result = 1 / curr;
+                }
+                label = `1/(${this.currentOperand})`;
+                break;
+            default: return;
+        }
+        this.currentOperand = this.trimResult(result);
+        this.addToHistory(label, this.currentOperand);
+    }
+
+    trimResult(value) {
+        if (value === 'Error') return 'Error';
+        if (!isFinite(value)) return 'Error';
+        if (Number.isInteger(value)) return value.toString();
+        return parseFloat(value.toPrecision(12)).toString();
+    }
+
+    addToHistory(expression, result) {
+        if (result === 'Error') return;
+        this.history.unshift({ expression, result });
+        if (this.history.length > 20) this.history.pop();
+        this.renderHistory();
+    }
+
+    clearHistory() {
+        this.history = [];
+        this.renderHistory();
+    }
+
+    renderHistory() {
+        if (!this.historyListEl) return;
+        if (this.history.length === 0) {
+            this.historyListEl.innerHTML = '<li class="history-empty">Sin cálculos aún</li>';
+            return;
+        }
+        this.historyListEl.innerHTML = '';
+        this.history.forEach(item => {
+            const li = document.createElement('li');
+            li.className = 'history-item';
+            li.innerHTML = `
+                <span class="history-expr">${this.escapeHtml(item.expression)}</span>
+                <span class="history-result">= ${this.escapeHtml(this.formatNumber(item.result))}</span>
+            `;
+            li.addEventListener('click', () => {
+                this.currentOperand = item.result;
+                this.updateDisplay();
+            });
+            this.historyListEl.appendChild(li);
+        });
+    }
+
+    escapeHtml(str) {
+        const div = document.createElement('div');
+        div.textContent = str;
+        return div.innerHTML;
     }
 
     formatNumber(number) {
@@ -90,7 +179,11 @@ class Calculator {
 
 const previousOperandEl = document.getElementById('previous-operand');
 const currentOperandEl = document.getElementById('current-operand');
-const calculator = new Calculator(previousOperandEl, currentOperandEl);
+const historyListEl = document.getElementById('history-list');
+const historyClearBtn = document.getElementById('history-clear');
+const themeBtn = document.getElementById('btn-theme');
+
+const calculator = new Calculator(previousOperandEl, currentOperandEl, historyListEl);
 
 document.querySelectorAll('.btn').forEach(button => {
     button.addEventListener('click', () => {
@@ -103,9 +196,28 @@ document.querySelectorAll('.btn').forEach(button => {
             case 'equals': calculator.compute(); break;
             case 'clear': calculator.clear(); break;
             case 'delete': calculator.delete(); break;
+            case 'unary': calculator.applyUnary(value); break;
         }
         calculator.updateDisplay();
     });
+});
+
+historyClearBtn.addEventListener('click', () => calculator.clearHistory());
+
+const THEME_KEY = 'calc-theme';
+function applyTheme(theme) {
+    if (theme === 'light') {
+        document.body.classList.add('light-theme');
+    } else {
+        document.body.classList.remove('light-theme');
+    }
+}
+applyTheme(localStorage.getItem(THEME_KEY) || 'dark');
+
+themeBtn.addEventListener('click', () => {
+    const next = document.body.classList.contains('light-theme') ? 'dark' : 'light';
+    applyTheme(next);
+    localStorage.setItem(THEME_KEY, next);
 });
 
 document.addEventListener('keydown', e => {
